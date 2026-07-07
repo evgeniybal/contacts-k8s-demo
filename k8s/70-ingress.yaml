@@ -1,0 +1,36 @@
+# Ingress — the cluster's HTTP front door. It routes by hostname + path to the
+# right Service. Everything is served from ONE host (phonebook.local) so the
+# browser treats the UI and the API as same-origin (no CORS to configure):
+#
+#   phonebook.local/api/...  → gateway:3000   (the API)
+#   phonebook.local/...      → ui:8080        (the static app)
+#
+# nginx-ingress matches the MOST SPECIFIC path, so /api wins over / for API
+# calls, and everything else falls through to the UI.
+#
+# Requires the ingress-nginx controller to be installed (README step 5).
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: contacts
+  namespace: contacts
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: phonebook.local
+      http:
+        paths:
+          - path: /api
+            pathType: Prefix
+            backend:
+              service:
+                name: gateway
+                port:
+                  number: 3000
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: ui
+                port:
+                  number: 8080

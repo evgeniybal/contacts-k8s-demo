@@ -1,0 +1,60 @@
+# search-service — Go. Stateless: it calls contacts-service and filters.
+# No DB, no initContainer needed. It only needs CONTACTS_URL from the ConfigMap.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: search-service
+  namespace: contacts
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: search-service
+  template:
+    metadata:
+      labels:
+        app: search-service
+    spec:
+      containers:
+        - name: search-service
+          image: search-service:local
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8080
+          env:
+            - name: CONTACTS_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: contacts-config
+                  key: CONTACTS_URL
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: "25m"
+              memory: "16Mi"
+            limits:
+              cpu: "250m"
+              memory: "64Mi"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: search-service
+  namespace: contacts
+spec:
+  selector:
+    app: search-service
+  ports:
+    - port: 8080
+      targetPort: 8080

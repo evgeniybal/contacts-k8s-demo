@@ -1,0 +1,94 @@
+# PostgreSQL — deployed as a StatefulSet, not a Deployment.
+#
+# Why StatefulSet? Stateful workloads need: a STABLE network identity (the pod is
+# always "postgres-0") and STABLE storage that survives restarts. A StatefulSet
+# gives both, and its volumeClaimTemplates auto-creates a PersistentVolumeClaim
+# (PVC) per replica. kind ships a default StorageClass that provisions the actual
+# disk, so the PVC binds automatically.
+#
+# ── Headless Service ──────────────────────────────────────────────────────────
+# clusterIP: None makes this "headless": DNS returns the pod IP directly instead
+# of load-balancing. Other services reach the DB at the name "postgres".
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+  namespace: contacts
+spec:
+  clusterIP: None
+  selector:
+    app: postgres
+  ports:
+    - port: 5432
+      targetPort: 5432
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: postgres
+  namespace: contacts
+spec:
+  serviceName: postgres
+  replicas: 1
+  selector:
+    matchLabels:
+      app: postgres
+  template:
+    metadata:
+      labels:
+        app: postgres
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:16-alpine
+          ports:
+            - containerPort: 5432
+          env:
+            # POSTGRES_* are read by the official postgres image on first boot to
+            # create the initial user + database.
+            - name: POSTGRES_USER
+              valueFrom:
+                configMapKeyRef:
+                  name: contacts-config
+                  key: PGUSER
+            - name: POSTGRES_DB
+              valueFrom:
+                configMapKeyRef:
+                  name: contacts-config
+                  key: PGDATABASE
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: contacts-secret
+                  key: PGPASSWORD
+            # The official image wants PGDATA in a SUBDIRECTORY of the mount when
+            # using a volume (avoids the mount root's lost+found tripping initdb).
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+          readinessProbe:
+            # pg_isready ships with the postgres image; better than a TCP check
+            # because it confirms the DB is actually accepting queries.
+            exec:
+              command: ["sh", "-c", "pg_isready -U $POSTGRES_USER -d $POSTGRES_DB"]
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          resources:
+            requests:
+              cpu: "50m"
+              memory: "128Mi"
+            limits:
+              cpu: "500m"
+              memory: "256Mi"
+  # volumeClaimTemplates auto-provisions a PVC named data-postgres-0. This is the
+  # durable disk: delete the pod and the data is still there when it comes back.
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 1Gi

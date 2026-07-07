@@ -1,0 +1,77 @@
+# contacts-service — Python/FastAPI. Owns the database.
+#
+# Two teaching points live here:
+#   1. initContainer — runs to completion BEFORE the app container starts. Here
+#      it blocks until Postgres accepts connections, so the app never crash-loops
+#      just because the DB booted a few seconds later.
+#   2. envFrom — pulls ALL keys from the ConfigMap and the Secret in as env vars
+#      in one shot (PGHOST/PGPORT/PGDATABASE/PGUSER from config, PGPASSWORD from
+#      the secret), which is exactly what main.py reads.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: contacts-service
+  namespace: contacts
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: contacts-service
+  template:
+    metadata:
+      labels:
+        app: contacts-service
+    spec:
+      initContainers:
+        - name: wait-for-postgres
+          image: postgres:16-alpine # already in the cluster (used by the DB), so no extra pull
+          command:
+            ["sh", "-c", "until pg_isready -h postgres -p 5432; do echo waiting for postgres; sleep 2; done"]
+      containers:
+        - name: contacts-service
+          image: contacts-service:local
+          # Local images loaded via `kind load` are NOT in any registry. Never is
+          # required so k8s doesn't try (and fail) to pull them. This is the #1
+          # beginner gotcha → ImagePullBackOff.
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8000
+          envFrom:
+            - configMapRef:
+                name: contacts-config
+            - secretRef:
+                name: contacts-secret
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 15
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: "50m"
+              memory: "64Mi"
+            limits:
+              cpu: "500m"
+              memory: "256Mi"
+---
+# The Service gives the pods a STABLE name + virtual IP. Other services (and the
+# initContainer's DNS) reach these pods at "contacts-service:8000" regardless of
+# how many replicas exist or how often pods restart.
+apiVersion: v1
+kind: Service
+metadata:
+  name: contacts-service
+  namespace: contacts
+spec:
+  selector:
+    app: contacts-service
+  ports:
+    - port: 8000
+      targetPort: 8000

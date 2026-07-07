@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>📇 Contacts — k8s demo</title>
+    <style>
+      :root { color-scheme: light dark; }
+      body {
+        font-family: system-ui, -apple-system, sans-serif;
+        max-width: 640px; margin: 2rem auto; padding: 0 1rem; line-height: 1.5;
+      }
+      h1 { font-size: 1.4rem; }
+      form { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 1rem; }
+      input {
+        padding: 0.5rem; font-size: 1rem; border: 1px solid #8888; border-radius: 6px;
+        flex: 1 1 8rem;
+      }
+      button {
+        padding: 0.5rem 0.9rem; font-size: 1rem; border: 0; border-radius: 6px;
+        background: #4f46e5; color: #fff; cursor: pointer;
+      }
+      button.secondary { background: #6b7280; }
+      button.danger { background: #dc2626; padding: 0.25rem 0.6rem; }
+      ul { list-style: none; padding: 0; }
+      li {
+        display: flex; align-items: center; justify-content: space-between;
+        gap: 0.5rem; padding: 0.6rem 0.2rem; border-bottom: 1px solid #8883;
+      }
+      .phone { color: #6b7280; font-variant-numeric: tabular-nums; }
+      .row { display: flex; gap: 0.4rem; align-items: baseline; }
+      #status { min-height: 1.2rem; color: #6b7280; font-size: 0.85rem; }
+    </style>
+  </head>
+  <body>
+    <h1>📇 Contacts</h1>
+
+    <!-- Add a contact -->
+    <form id="add-form">
+      <input id="name" placeholder="Name" required />
+      <input id="phone" placeholder="Phone" required />
+      <button type="submit">Add</button>
+    </form>
+
+    <!-- Search -->
+    <form id="search-form">
+      <input id="query" placeholder="Search name or phone…" />
+      <button type="submit" class="secondary">Search</button>
+      <button type="button" id="clear" class="secondary">Show all</button>
+    </form>
+
+    <div id="status"></div>
+    <ul id="list"></ul>
+
+    <script>
+      // Everything is same-origin: the browser hits /api/... on this same host,
+      // and the Kubernetes Ingress routes /api to the gateway service. No CORS,
+      // no hard-coded backend URL.
+      const $ = (id) => document.getElementById(id);
+      const setStatus = (msg) => ($("status").textContent = msg);
+
+      async function render(contacts) {
+        const list = $("list");
+        list.innerHTML = "";
+        if (!contacts.length) {
+          setStatus("No contacts yet — add one above.");
+          return;
+        }
+        setStatus(`${contacts.length} contact(s).`);
+        for (const c of contacts) {
+          const li = document.createElement("li");
+          const info = document.createElement("div");
+          info.className = "row";
+          info.innerHTML = `<strong>${c.name}</strong> <span class="phone">${c.phone}</span>`;
+          const del = document.createElement("button");
+          del.className = "danger";
+          del.textContent = "Delete";
+          del.onclick = () => removeContact(c.id);
+          li.append(info, del);
+          list.append(li);
+        }
+      }
+
+      async function loadAll() {
+        setStatus("Loading…");
+        try {
+          const r = await fetch("/api/contacts");
+          render(await r.json());
+        } catch (e) {
+          setStatus("Error reaching gateway: " + e.message);
+        }
+      }
+
+      async function search(q) {
+        setStatus("Searching…");
+        try {
+          const r = await fetch("/api/search?q=" + encodeURIComponent(q));
+          render(await r.json());
+        } catch (e) {
+          setStatus("Error reaching gateway: " + e.message);
+        }
+      }
+
+      async function removeContact(id) {
+        await fetch("/api/contacts/" + id, { method: "DELETE" });
+        loadAll();
+      }
+
+      $("add-form").onsubmit = async (e) => {
+        e.preventDefault();
+        await fetch("/api/contacts", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ name: $("name").value, phone: $("phone").value }),
+        });
+        $("name").value = "";
+        $("phone").value = "";
+        loadAll();
+      };
+
+      $("search-form").onsubmit = (e) => {
+        e.preventDefault();
+        search($("query").value);
+      };
+      $("clear").onclick = () => {
+        $("query").value = "";
+        loadAll();
+      };
+
+      loadAll();
+    </script>
+  </body>
+</html>

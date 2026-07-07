@@ -1,0 +1,47 @@
+# ui — nginx serving static HTML/JS. Stateless; only serves files.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ui
+  namespace: contacts
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: ui
+  template:
+    metadata:
+      labels:
+        app: ui
+    spec:
+      containers:
+        - name: ui
+          image: ui:local
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 8080
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          resources:
+            requests:
+              cpu: "10m"
+              memory: "16Mi"
+            limits:
+              cpu: "100m"
+              memory: "64Mi"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ui
+  namespace: contacts
+spec:
+  selector:
+    app: ui
+  ports:
+    - port: 8080
+      targetPort: 8080

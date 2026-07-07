@@ -1,0 +1,15 @@
+# Never commit a REAL secret. Only 15-secret.example.yaml (a template) is tracked.
+k8s/secret.yaml
+k8s/*-secret.yaml
+!k8s/15-secret.example.yaml
+
+# Node
+node_modules/
+services/gateway/package-lock.json
+
+# Go
+services/search/search
+
+# Python
+__pycache__/
+*.pyc

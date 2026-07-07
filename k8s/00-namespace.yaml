@@ -1,0 +1,7 @@
+# A Namespace is a virtual cluster-within-the-cluster. Putting all our objects
+# in one namespace keeps them tidy and lets us delete everything at once with
+#   kubectl delete namespace contacts
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: contacts

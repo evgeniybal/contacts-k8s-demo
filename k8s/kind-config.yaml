@@ -1,0 +1,30 @@
+# kind cluster configuration.
+#
+# By default a kind cluster is sealed inside Docker — you can't reach an Ingress
+# from your host. These extraPortMappings punch host ports 80/443 through to the
+# node so the ingress-nginx controller (which we install after cluster creation)
+# is reachable at http://localhost / http://phonebook.local.
+#
+# The `ingress-ready=true` label is what the ingress-nginx "kind" manifest uses
+# to schedule its controller onto this node.
+#
+# Create the cluster with:
+#   kind create cluster --name contacts --config k8s/kind-config.yaml
+
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+nodes:
+  - role: control-plane
+    kubeadmConfigPatches:
+      - |
+        kind: InitConfiguration
+        nodeRegistration:
+          kubeletExtraArgs:
+            node-labels: "ingress-ready=true"
+    extraPortMappings:
+      - containerPort: 80
+        hostPort: 80
+        protocol: TCP
+      - containerPort: 443
+        hostPort: 443
+        protocol: TCP

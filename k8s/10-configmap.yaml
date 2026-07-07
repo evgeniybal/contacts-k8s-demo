@@ -1,0 +1,22 @@
+# A ConfigMap holds NON-secret configuration as key/value pairs. Pods consume
+# these as environment variables (see the Deployments' envFrom). This is how you
+# keep configuration OUT of your images — the same image runs in any environment,
+# and only the ConfigMap changes.
+#
+# Note the service URLs: "contacts-service" and "search-service" are just the
+# names of the Kubernetes Services (in files 30 and 40). Cluster DNS resolves
+# those names to the right pods — this is service discovery.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: contacts-config
+  namespace: contacts
+data:
+  # Peer service URLs (used by the gateway and search-service)
+  CONTACTS_URL: "http://contacts-service:8000"
+  SEARCH_URL: "http://search-service:8080"
+  # Postgres connection info (the password is NOT here — it's in the Secret)
+  PGHOST: "postgres"
+  PGPORT: "5432"
+  PGDATABASE: "contacts"
+  PGUSER: "contacts"
